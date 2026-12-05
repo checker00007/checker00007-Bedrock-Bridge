@@ -19,6 +19,7 @@ async def run():
         def receive(data):
             channel.send(data)
 
+    server.createDataChannel("fixture-control", negotiated=True, id=100)
     channel = client.createDataChannel("ReliableDataChannel")
 
     @channel.on("open")
@@ -32,14 +33,12 @@ async def run():
 
     try:
         await client.setLocalDescription(await client.createOffer())
-        # Suppress the direct route so success requires the advertised relay.
-        def indirect(line):
-            if line.startswith("a=candidate:"):
-                fields = line.split()
-                fields[4:6] = ["127.0.0.1", "9"]
-                return " ".join(fields)
-            return line
-        offer = "\r\n".join(indirect(line) for line in client.localDescription.sdp.splitlines()) + "\r\n"
+        gatherer = server.sctp.transport.transport.iceGatherer
+        await gatherer.gather()
+        candidate = next(c for c in gatherer.getLocalCandidates() if c.ip == "127.0.0.1")
+        print(candidate.port, flush=True)
+        print(base64.b64encode(client.localDescription.sdp.encode()).decode(), flush=True)
+        offer = base64.b64decode(await asyncio.to_thread(sys.stdin.readline)).decode()
         await server.setRemoteDescription(RTCSessionDescription(offer, "offer"))
         await server.setLocalDescription(await server.createAnswer())
         answer_sdp = server.localDescription.sdp
