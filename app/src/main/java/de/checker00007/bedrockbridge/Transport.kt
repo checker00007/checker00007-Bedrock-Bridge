@@ -196,7 +196,9 @@ internal class NetherBridge(
     private val log: (String) -> Unit,
     private val relayAddress: java.net.InetAddress? = null
 ) {
-    private val relays = mutableMapOf<Key, IceRelay>()
+    private data class Active(val relay: IceRelay, val offer: String, val answer: String)
+    private val relays = mutableMapOf<Key, Active>()
+    private val inflight = mutableMapOf<Key, Any>()
     private data class Key(val address: InetSocketAddress, val sender: Long, val connection: ULong)
     private data class Exchange(
         val started: Long,
@@ -259,13 +261,14 @@ internal class NetherBridge(
             }
         }
         } finally {
-            synchronized(relays) { relays.values.forEach { it.close() }; relays.clear() }
+            synchronized(relays) { relays.values.forEach { it.relay.close() }; relays.clear(); inflight.clear() }
         }
     }
 
     private fun receiveSignal(pending: MutableMap<Key, Exchange>, key: Key, type: String, data: String) {
         if (type == "CONNECTERROR") {
             pending.remove(key)
+            synchronized(relays) { inflight.remove(key); relays.remove(key)?.relay?.close() }
             return
         }
         if (type != "CONNECTREQUEST" && type != "CANDIDATEADD") return
@@ -285,6 +288,16 @@ internal class NetherBridge(
     }
 
     private fun sendOffer(endpoint: JoinEndpoint, id: Long, key: Key, offer: String, candidates: Set<String>) {
+        val token = Any()
+        synchronized(relays) {
+            val active = relays[key]
+            if (active != null && !active.relay.closed && active.offer == offer) {
+                reply(id, key, "CONNECTRESPONSE", active.answer)
+                return
+            }
+            if (key in inflight) return
+            inflight[key] = token
+        }
         try {
             executor.execute {
                 var allocated: IceRelay? = null
@@ -311,11 +324,11 @@ internal class NetherBridge(
                     }
                     val response = if (relay == null) answer else {
                         synchronized(relays) {
-                            if (socket.isClosed) return@execute
-                            relays.entries.removeAll { it.value.closed }
-                            relays.remove(key)?.close()
+                            if (socket.isClosed || inflight[key] !== token) return@execute
+                            relays.entries.removeAll { it.value.relay.closed }
+                            relays.remove(key)?.relay?.close()
                             require(relays.size < 8) { "Acht Relay-Sitzungen sind bereits aktiv." }
-                            relay.start(answer).also { relays[key] = relay }
+                            relay.start(answer).also { relays[key] = Active(relay, offer, it) }
                         }
                     }
                     reply(id, key, "CONNECTRESPONSE", response)
@@ -326,9 +339,13 @@ internal class NetherBridge(
                         log("NetherNet-Beitritt: ${networkError(error)}")
                         runCatching { reply(id, key, "CONNECTERROR", "13") }
                     }
-                } finally { allocated?.close() }
+                } finally {
+                    allocated?.close()
+                    synchronized(relays) { if (inflight[key] === token) inflight.remove(key) }
+                }
             }
         } catch (_: RejectedExecutionException) {
+            synchronized(relays) { if (inflight[key] === token) inflight.remove(key) }
             if (!socket.isClosed) reply(id, key, "CONNECTERROR", "2")
         }
     }
