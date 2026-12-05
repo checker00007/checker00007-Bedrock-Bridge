@@ -93,6 +93,60 @@ class TransportTest {
         }
     }
 
+    @Test(timeout = 16000)
+    fun joinAfterUpstreamRestartAndDelayedCandidate() {
+        val offer = "v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n"
+        val candidate = "candidate:1 1 UDP 1 127.0.0.1 43210 typ host"
+        val answer = offer + "a=$candidate\r\n"
+        val first = MockWebServer()
+        first.start(loopback, 0)
+        val port = first.port
+        first.enqueue(MockResponse().setResponseCode(503))
+        val worker = Executors.newSingleThreadExecutor()
+        var active: MockWebServer? = first
+        try {
+            DatagramSocket(0, loopback).use { lan ->
+                val upstream = thread(isDaemon = true) {
+                    try {
+                        NetherBridge(lan, Profile(host = "127.0.0.1", port = port, signaling = "HTTP"),
+                            worker, { true }, {}, loopback).run()
+                    } catch (e: java.net.SocketException) { if (!lan.isClosed) throw e }
+                }
+                try {
+                    DatagramSocket(0, loopback).use { client ->
+                        client.soTimeout = 5000
+                        val target = InetSocketAddress(loopback, lan.localPort)
+                        client.sendBytes(NetherWire.encode(0, 42), target)
+                        val id = requireNotNull(NetherWire.decode(client.receiveBytes(ByteArray(4096)).first)).sender
+                        fun join(number: Int): String {
+                            client.sendBytes(NetherWire.signal(42, id, "CONNECTREQUEST $number $offer"), target)
+                            Thread.sleep(250)
+                            client.sendBytes(NetherWire.signal(42, id, "CANDIDATEADD $number $candidate"), target)
+                            return requireNotNull(NetherWire.decode(client.receiveBytes(ByteArray(4096)).first)?.signalFor(42))
+                        }
+                        assertTrue(join(1).startsWith("CONNECTERROR 1 "))
+                        first.shutdown()
+                        active = null
+                        val restarted = MockWebServer()
+                        restarted.start(loopback, port)
+                        active = restarted
+                        restarted.enqueue(MockResponse().setBody(answer))
+                        assertTrue(join(2).contains("a=candidate:bridge"))
+                        val posted = requireNotNull(restarted.takeRequest(1, TimeUnit.SECONDS)).body.readUtf8()
+                        assertTrue(posted.contains("a=$candidate"))
+                    }
+                } finally {
+                    lan.close()
+                    upstream.join(2000)
+                    assertFalse(upstream.isAlive)
+                }
+            }
+        } finally {
+            worker.shutdownNow()
+            active?.close()
+        }
+    }
+
     @Test(timeout = 8_000)
     fun rakProbeRetriesAfterLostFirstPing() {
         val motd = "MCPE;Upstream;2193;26.52;0;20;17;world;Survival;1;19132;19133"
