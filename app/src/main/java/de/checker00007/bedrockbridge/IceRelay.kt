@@ -26,8 +26,19 @@ internal class IceRelay(
     private val activity = AtomicLong(System.nanoTime())
     private val directions = java.util.concurrent.atomic.AtomicInteger()
 
+    val upstreamEndpoint: InetSocketAddress get() = upstream.localSocketAddress as InetSocketAddress
+
+    fun upstreamOffer(offer: String): String = replaceCandidates(offer, upstreamEndpoint)
+
     fun start(answer: String): String {
-        val lines = answer.lineSequence().filter { it.isNotBlank() }.toList()
+        val rewritten = replaceCandidates(answer, downstream.localSocketAddress as InetSocketAddress)
+        pump(downstream, true)
+        pump(upstream, false)
+        return rewritten
+    }
+
+    private fun replaceCandidates(sdp: String, advertised: InetSocketAddress): String {
+        val lines = sdp.lineSequence().filter { it.isNotBlank() }.toList()
         require(lines.any { it.startsWith("a=candidate:") && it.split(' ').getOrNull(2).equals("udp", true) }) {
             "Geyser meldet keinen UDP-Kandidaten."
         }
@@ -36,13 +47,11 @@ internal class IceRelay(
         for (line in lines) {
             if (line.startsWith("a=candidate:")) {
                 if (!inserted) {
-                    rewritten += "a=candidate:bridge 1 UDP 2130706431 ${local.hostAddress} ${downstream.localPort} typ host"
+                    rewritten += "a=candidate:bridge 1 UDP 2130706431 ${advertised.address.hostAddress} ${advertised.port} typ host"
                     inserted = true
                 }
             } else rewritten += line
         }
-        pump(downstream, true)
-        pump(upstream, false)
         return rewritten.joinToString("\r\n", postfix = "\r\n")
     }
 
