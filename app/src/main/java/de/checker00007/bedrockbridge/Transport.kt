@@ -134,6 +134,7 @@ internal class JoinEndpoint(private val profile: Profile) {
             connection.readTimeout = 5000
             connection.instanceFollowRedirects = false
             connection.useCaches = false
+            connection.setRequestProperty("Connection", "close")
             if (body != null) {
                 val bytes = body.encodeToByteArray()
                 require(bytes.size <= NetherWire.MAX_SIGNAL) { "NetherNet-Angebot zu groß." }
@@ -241,11 +242,11 @@ internal class NetherBridge(
                 val offer = exchange.offer
                 val hasCandidate = offer?.contains("a=candidate:") == true || exchange.candidates.isNotEmpty()
                 if (offer != null && hasCandidate &&
-                    (now - exchange.changed >= 500_000_000L || now - exchange.started >= 5_000_000_000L)
+                    (now - exchange.changed >= 1_500_000_000L || now - exchange.started >= 7_000_000_000L)
                 ) {
                     iterator.remove()
                     sendOffer(endpoint, id, key, offer, exchange.candidates)
-                } else if (now - exchange.started >= 5_000_000_000L) {
+                } else if (now - exchange.started >= 7_000_000_000L) {
                     iterator.remove()
                     if (offer != null) {
                         log("NetherNet: Die Xbox hat keine ICE-Kandidaten geliefert.")
