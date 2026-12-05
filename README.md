@@ -13,6 +13,23 @@ Werbefreie Android-Bridge für einen Bedrock-Client im selben WLAN. Im NetherNet
 
 Eine HTTP-401-Antwort entsteht vor der Zuweisung eines Relay. Die App kann eine von Geyser abgelehnte Xbox-Identität nicht neu signieren. Spielerauthentifizierung und Floodgate bleiben beim bestehenden Server. Eine laufende Spielwelt kann nach einem Serverneustart einen neuen Beitritt erfordern.
 
+## Bestehende Profile bei Signaturwechsel sichern
+
+Solange v0.3.0 noch installiert ist, kann ein autorisierter PC mit Android Platform Tools die Profildatei der debuggable APK sichern. Unter Windows diese Befehle in **cmd.exe** ausführen. Die Umleitung schreibt in das aktuelle Verzeichnis.
+
+```sh
+adb shell am force-stop de.checker00007.bedrockbridge
+adb exec-out run-as de.checker00007.bedrockbridge cat shared_prefs/servers.xml > bedrock-bridge-servers.xml
+```
+
+Die Datei vor einer Deinstallation öffnen und die erwarteten Profile prüfen. Nach Installation der neuen APK die App einmal öffnen. Bei geschlossener App lassen sich die gesicherten Profile wieder einspielen.
+
+```sh
+adb shell am force-stop de.checker00007.bedrockbridge
+adb shell run-as de.checker00007.bedrockbridge mkdir -p shared_prefs
+adb shell -T "run-as de.checker00007.bedrockbridge sh -c 'cat > shared_prefs/servers.xml'" < bedrock-bridge-servers.xml
+```
+
 ## Verifikation
 
 Die JVM-Tests verwenden unter anderem echte UDP-Sockets auf Loopback. Sie prüfen fünf aufeinanderfolgende Sitzungen mit bidirektionalem Datentransport, unverändertem Fingerprint und geschlossenen Relay-Sockets. Es sind weder echte Xbox-Beitritte noch ein Nachweis für eine bestimmte Geyser- oder Floodgate-Version. Der Workflow startet zusätzlich zwei aiortc-Endpunkte, überträgt binäre Nutzdaten über ICE, DTLS und SCTP und prüft deren Rückweg. Der Neustarttest startet den lokalen HTTP-Testserver auf demselben Port erneut und sendet einen verspäteten LAN-Kandidaten. Ein Wechsel der lokalen IPv4-Adresse wird mit Loopback-Adressen simuliert. Der Workflow baut die APK und prüft ihre Signatur mit apksigner.
