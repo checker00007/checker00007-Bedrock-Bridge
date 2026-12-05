@@ -6,7 +6,7 @@ plugins {
 android {
  namespace = "de.checker00007.bedrockbridge"
  compileSdk = 35
- defaultConfig { applicationId = "de.checker00007.bedrockbridge"; minSdk = 26; targetSdk = 35; versionCode = 6; versionName = "0.2.4" }
+ defaultConfig { applicationId = "de.checker00007.bedrockbridge"; minSdk = 26; targetSdk = 35; versionCode = 7; versionName = "0.3.0" }
  buildTypes { release { isMinifyEnabled = false } }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
  kotlinOptions { jvmTarget = "17" }
