@@ -83,19 +83,39 @@ class BridgeService : Service() {
     private val connectivity by lazy { getSystemService(ConnectivityManager::class.java) }
     private var current: Session? = null
     private var registered = false
+    private var desired: Profile? = null
+    private val retry = Runnable { restoreLan() }
 
     private val callback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) = checkLan()
         override fun onLost(network: Network) = checkLan()
         override fun onLinkPropertiesChanged(network: Network, linkProperties: android.net.LinkProperties) = checkLan()
     }
 
     private fun checkLan() {
-        handler.post {
-            val session = current ?: return@post
-            if (wifiLan(connectivity) != session.network) {
-                BridgeLog.add("WLAN oder lokale IP hat sich geändert. Bridge bei Bedarf neu starten.")
-                stopCurrent()
-            }
+        handler.post { restoreLan() }
+    }
+
+    private fun restoreLan() {
+        val profile = desired ?: return
+        val network = wifiLan(connectivity)
+        if (current != null && current?.network == network) return
+        current?.close()
+        current = null
+        handler.removeCallbacks(retry)
+        if (network == null) {
+            BridgeLog.add("Warte auf WLAN mit IPv4.")
+            handler.postDelayed(retry, 5000)
+            return
+        }
+        try {
+            val session = Session(profile, network)
+            current = session
+            BridgeLog.status(true, profile.name)
+            session.thread.start()
+        } catch (error: Exception) {
+            BridgeLog.add(networkError(error))
+            handler.postDelayed(retry, 5000)
         }
     }
 
@@ -121,13 +141,7 @@ class BridgeService : Service() {
         startForeground(1, notification(profile))
         current?.close()
         current = null
-        val network = wifiLan(connectivity)
-        if (network == null) {
-            BridgeLog.add("Kein WLAN mit IPv4. Smartphone und Xbox mit demselben LAN verbinden.")
-            stopCurrent()
-            return START_NOT_STICKY
-        }
-
+        desired = profile
         try {
             if (!registered) {
                 connectivity.registerNetworkCallback(
@@ -136,10 +150,8 @@ class BridgeService : Service() {
                 )
                 registered = true
             }
-            val session = Session(profile, network)
-            current = session
             BridgeLog.status(true, profile.name)
-            session.thread.start()
+            restoreLan()
         } catch (error: Exception) {
             BridgeLog.add(networkError(error))
             stopCurrent()
@@ -161,6 +173,8 @@ class BridgeService : Service() {
     }
 
     private fun stopCurrent() {
+        desired = null
+        handler.removeCallbacks(retry)
         current?.close()
         current = null
         BridgeLog.status(false)
@@ -169,6 +183,8 @@ class BridgeService : Service() {
     }
 
     override fun onDestroy() {
+        desired = null
+        handler.removeCallbacks(retry)
         current?.close()
         current = null
         if (registered) connectivity.unregisterNetworkCallback(callback)
@@ -204,7 +220,12 @@ class BridgeService : Service() {
             } finally {
                 close()
                 if (lock.isHeld) lock.release()
-                handler.post { if (current === this) stopCurrent() }
+                handler.post {
+                    if (current === this) {
+                        current = null
+                        if (desired != null) handler.postDelayed(retry, 5000)
+                    }
+                }
             }
         }, "bedrock-lan")
 
