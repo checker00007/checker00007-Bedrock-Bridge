@@ -34,7 +34,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install WebRTC test peer
-        run: python3 -m pip install aiortc==1.14.0
+        run: python3 -m pip install aiortc==1.14.0 aioice==0.10.1 pyopenssl==25.3.0 cryptography==46.0.5
       - name: Test and build
         run: gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon --stacktrace
       - name: Repeat transport regression tests
