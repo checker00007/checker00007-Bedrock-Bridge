@@ -1,12 +1,16 @@
 import asyncio
 import base64
 import sys
+import logging
 from unittest.mock import patch
 
 from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription
 
 
 async def run():
+    logging.basicConfig(level=logging.INFO)
+    logging.getLogger('aiortc.rtcdtlstransport').setLevel(logging.DEBUG)
+    logging.getLogger('aiortc.rtcsctptransport').setLevel(logging.DEBUG)
     config = RTCConfiguration(iceServers=[])
     client = RTCPeerConnection(config)
     server = RTCPeerConnection(config)
