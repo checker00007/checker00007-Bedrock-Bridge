@@ -60,6 +60,8 @@ internal class IceRelay(
         kotlin.concurrent.thread(name = if (fromConsole) "ice-console" else "ice-geyser", isDaemon = true) {
             val bytes = ByteArray(65507)
             val packet = DatagramPacket(bytes, bytes.size)
+            var sawHandshake = false
+            var sawApplicationData = false
             try {
                 while (!input.isClosed && System.nanoTime() - activity.get() < TimeUnit.SECONDS.toNanos(60)) {
                     packet.length = bytes.size
@@ -81,6 +83,19 @@ internal class IceRelay(
                     val bit = if (fromConsole) 1 else 2
                     if (directions.getAndUpdate { it or bit } and bit == 0) {
                         report(if (fromConsole) "ICE-Relay: Erstes Paket von der Konsole." else "ICE-Relay: Erstes Paket vom Server.")
+                    }
+                    if (packet.length >= 13) {
+                        val sender = if (fromConsole) "Konsole" else "Server"
+                        when (bytes[0].toInt()) {
+                            22 -> if (!sawHandshake) {
+                                sawHandshake = true
+                                report("DTLS: Erstes Handshake-Paket vom Endpunkt $sender weitergeleitet.")
+                            }
+                            23 -> if (!sawApplicationData) {
+                                sawApplicationData = true
+                                report("DTLS: Erste verschlüsselte Anwendungsdaten vom Endpunkt $sender weitergeleitet.")
+                            }
+                        }
                     }
                     activity.set(System.nanoTime())
                 }
