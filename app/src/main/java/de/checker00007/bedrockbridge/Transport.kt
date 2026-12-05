@@ -193,8 +193,10 @@ internal class NetherBridge(
     private val profile: Profile,
     private val executor: ExecutorService,
     private val allowed: (InetSocketAddress) -> Boolean,
-    private val log: (String) -> Unit
+    private val log: (String) -> Unit,
+    private val relayAddress: java.net.InetAddress? = null
 ) {
+    private val relays = mutableMapOf<Key, IceRelay>()
     private data class Key(val address: InetSocketAddress, val sender: Long, val connection: ULong)
     private data class Exchange(
         val started: Long,
@@ -212,7 +214,8 @@ internal class NetherBridge(
         val buffer = ByteArray(NetherWire.MAX_SIGNAL + 128)
         var lastDiscovery = 0L
         log("NetherNet-LAN aktiv auf UDP ${socket.localPort}.")
-        log("Bei einem Server ausserhalb dieses WLANs braucht WebRTC eine erreichbare ICE-Route oder einen Relay. HTTP-Signaling allein uebertraegt keine Spieldaten.")
+        if (relayAddress != null) log("NetherNet-Relay bereit. Ziel: ${profile.host}:${profile.port}/UDP.")
+        try {
         while (!socket.isClosed) {
             try {
                 val (bytes, from) = socket.receiveBytes(buffer)
@@ -255,6 +258,9 @@ internal class NetherBridge(
                 }
             }
         }
+        } finally {
+            synchronized(relays) { relays.values.forEach { it.close() }; relays.clear() }
+        }
     }
 
     private fun receiveSignal(pending: MutableMap<Key, Exchange>, key: Key, type: String, data: String) {
@@ -288,7 +294,21 @@ internal class NetherBridge(
                     if (!answer.startsWith("v=0") || !answer.contains("a=candidate:")) {
                         throw IOException("SDP-Antwort ohne nutzbaren ICE-Kandidaten.")
                     }
-                    reply(id, key, "CONNECTRESPONSE", answer)
+                    val local = relayAddress
+                    val response = if (local == null) answer else {
+                        val target = InetSocketAddress(profile.host, profile.port)
+                        synchronized(relays) {
+                            if (socket.isClosed) return@execute
+                            relays.entries.removeAll { it.value.closed }
+                            relays.remove(key)?.close()
+                            require(relays.size < 8) { "Acht Relay-Sitzungen sind bereits aktiv." }
+                            val relay = IceRelay(local, key.address.address, target, log)
+                            try {
+                                relay.start(answer).also { relays[key] = relay }
+                            } catch (e: Exception) { relay.close(); throw e }
+                        }
+                    }
+                    reply(id, key, "CONNECTRESPONSE", response)
                     log("NetherNet: SDP-Antwort gesendet. Spielverbindung auf der Xbox prüfen.")
                 } catch (error: Exception) {
                     if (!socket.isClosed) {
