@@ -187,7 +187,7 @@ internal class JoinEndpoint(private val profile: Profile) {
 }
 
 // LAN signaling adapter inspired by bedrockproxy's direct mode (MIT).
-// Media and authentication stay between the client and the upstream.
+// Relay ciphertext without replacing the authenticated DTLS endpoints.
 internal class NetherBridge(
     private val socket: DatagramSocket,
     private val profile: Profile,
@@ -290,7 +290,16 @@ internal class NetherBridge(
                 try {
                     if (socket.isClosed) return@execute
                     log("NetherNet: Xbox-Angebot empfangen, frage Geyser an.")
-                    val answer = endpoint.answer(key.sender, insertCandidates(offer, candidates))
+                    val completeOffer = insertCandidates(offer, candidates)
+                    val answer = try {
+                        endpoint.answer(key.sender, completeOffer)
+                    } catch (e: java.net.ConnectException) {
+                        if (socket.isClosed) return@execute
+                        log("Signaling-Verbindung abgelehnt. Neuer Versuch in einer Sekunde.")
+                        Thread.sleep(1000)
+                        if (socket.isClosed) return@execute
+                        endpoint.answer(key.sender, completeOffer)
+                    }
                     if (!answer.startsWith("v=0") || !answer.contains("a=candidate:")) {
                         throw IOException("SDP-Antwort ohne nutzbaren ICE-Kandidaten.")
                     }
