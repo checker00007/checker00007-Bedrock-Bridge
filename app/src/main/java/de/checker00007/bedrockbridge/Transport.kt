@@ -287,10 +287,16 @@ internal class NetherBridge(
     private fun sendOffer(endpoint: JoinEndpoint, id: Long, key: Key, offer: String, candidates: Set<String>) {
         try {
             executor.execute {
+                var allocated: IceRelay? = null
                 try {
                     if (socket.isClosed) return@execute
                     log("NetherNet: Xbox-Angebot empfangen, frage Geyser an.")
-                    val completeOffer = insertCandidates(offer, candidates)
+                    val gatheredOffer = insertCandidates(offer, candidates)
+                    val relay = relayAddress?.let { local ->
+                        IceRelay(local, key.address.address, InetSocketAddress(profile.host, profile.port), log)
+                    }
+                    allocated = relay
+                    val completeOffer = relay?.upstreamOffer(gatheredOffer) ?: gatheredOffer
                     val answer = try {
                         endpoint.answer(key.sender, completeOffer)
                     } catch (e: java.net.ConnectException) {
@@ -303,28 +309,24 @@ internal class NetherBridge(
                     if (!answer.startsWith("v=0") || !answer.contains("a=candidate:")) {
                         throw IOException("SDP-Antwort ohne nutzbaren ICE-Kandidaten.")
                     }
-                    val local = relayAddress
-                    val response = if (local == null) answer else {
-                        val target = InetSocketAddress(profile.host, profile.port)
+                    val response = if (relay == null) answer else {
                         synchronized(relays) {
                             if (socket.isClosed) return@execute
                             relays.entries.removeAll { it.value.closed }
                             relays.remove(key)?.close()
                             require(relays.size < 8) { "Acht Relay-Sitzungen sind bereits aktiv." }
-                            val relay = IceRelay(local, key.address.address, target, log)
-                            try {
-                                relay.start(answer).also { relays[key] = relay }
-                            } catch (e: Exception) { relay.close(); throw e }
+                            relay.start(answer).also { relays[key] = relay }
                         }
                     }
                     reply(id, key, "CONNECTRESPONSE", response)
+                    allocated = null
                     log("NetherNet: SDP-Antwort gesendet. Spielverbindung auf der Xbox prüfen.")
                 } catch (error: Exception) {
                     if (!socket.isClosed) {
                         log("NetherNet-Beitritt: ${networkError(error)}")
                         runCatching { reply(id, key, "CONNECTERROR", "13") }
                     }
-                }
+                } finally { allocated?.close() }
             }
         } catch (_: RejectedExecutionException) {
             if (!socket.isClosed) reply(id, key, "CONNECTERROR", "2")
