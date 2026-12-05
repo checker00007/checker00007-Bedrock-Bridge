@@ -99,8 +99,8 @@ class TransportTest {
         val candidate = "candidate:1 1 UDP 1 127.0.0.1 43210 typ host"
         val answer = offer + "a=$candidate\r\n"
         val first = MockWebServer()
-        first.start(loopback, 0)
-        val port = first.port
+        val port = java.net.ServerSocket(0, 1, loopback).use { it.localPort }
+        first.start(loopback, port)
         first.enqueue(MockResponse().setResponseCode(503))
         val worker = Executors.newSingleThreadExecutor()
         var active: MockWebServer? = first
