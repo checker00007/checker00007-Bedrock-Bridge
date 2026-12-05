@@ -156,7 +156,7 @@ class BridgeService : Service() {
             BridgeLog.add(networkError(error))
             stopCurrent()
         }
-        return START_NOT_STICKY
+        return if (desired != null) START_REDELIVER_INTENT else START_NOT_STICKY
     }
 
     private fun notification(profile: Profile): Notification {
