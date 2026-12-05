@@ -2,6 +2,8 @@
 
 Werbefreie Android-Bridge für einen Bedrock-Client im selben WLAN. Im NetherNet-Modus bietet das Smartphone für jeden angenommenen Join einen lokalen ICE-Kandidaten an. Es leitet UDP-Pakete zwischen der Konsole und der im Profil eingestellten Adresse und Portnummer weiter. ICE, DTLS und SCTP laufen zwischen Minecraft und Geyser. Die Bridge benötigt weder Xbox-Zugangsdaten noch einen eigenen DTLS-Schlüssel.
 
+[Android-APK v0.4.0 herunterladen](https://github.com/checker00007/checker00007-Bedrock-Bridge/releases/download/v0.4.0/checker00007-Bedrock-Bridge-v0.4.0-debug.apk)
+
 ## Installation und Beitritt
 
 1. Installiere die signierte Test-APK aus dem v0.4.0-Release. Der Workflow verwendet Android-Debug-Signierung. Ein Update über eine bestehende APK setzt denselben Signaturschlüssel voraus. Vor einer Deinstallation die Serverprofile separat notieren.
@@ -13,7 +15,7 @@ Eine HTTP-401-Antwort entsteht vor der Zuweisung eines Relay. Die App kann eine 
 
 ## Verifikation
 
-Die JVM-Tests verwenden unter anderem echte UDP-Sockets auf Loopback. Sie prüfen fünf aufeinanderfolgende Sitzungen mit bidirektionalem Datentransport, unverändertem Fingerprint und geschlossenen Relay-Sockets. Es sind weder echte Xbox-Beitritte noch ein Nachweis für eine bestimmte Geyser- oder Floodgate-Version. Der Workflow baut die APK und prüft ihre Signatur mit apksigner.
+Die JVM-Tests verwenden unter anderem echte UDP-Sockets auf Loopback. Sie prüfen fünf aufeinanderfolgende Sitzungen mit bidirektionalem Datentransport, unverändertem Fingerprint und geschlossenen Relay-Sockets. Es sind weder echte Xbox-Beitritte noch ein Nachweis für eine bestimmte Geyser- oder Floodgate-Version. Der Workflow startet zusätzlich zwei aiortc-Endpunkte, überträgt binäre Nutzdaten über ICE, DTLS und SCTP und prüft deren Rückweg. Der Neustarttest startet den lokalen HTTP-Testserver auf demselben Port erneut und sendet einen verspäteten LAN-Kandidaten. Ein Wechsel der lokalen IPv4-Adresse wird mit Loopback-Adressen simuliert. Der Workflow baut die APK und prüft ihre Signatur mit apksigner.
 
 ## Quellcode, Referenzen und Lizenzen
 
@@ -36,10 +38,3 @@ gradle :app:testDebugUnitTest :app:assembleDebug
 
 Der Workflow prüft die APK-Signatur vor dem Upload. Der Build liegt lokal unter `app/build/outputs/apk/debug/app-debug.apk`.
 
-## Hinweis zu HTTP 401 auf Xbox (v0.4.0)
-
-Die LAN-Erkennung kann funktionieren, obwohl der HTTP-Signaling-Server `POST /v1/join/{id}` mit 401 ablehnt. Dies ist nicht automatisch ein falsches Passwort: Der Xbox-LAN-Pfad kann eine andere Identitätsbindung benötigen als der direkte HTTP-Beitritt. v0.4.0 meldet diesen Unterschied deutlicher, statt eine Xbox-Verbindung zu behaupten. Die Standardeinstellung neuer Profile ist HTTP für Geysers eingebautes Signaling (ohne bereits eingerichteten HTTPS-Reverse-Proxy). Bestehende Profile bleiben unverändert. Keine Authentifizierung umgehen oder Geysers Xbox-Loginprüfung deaktivieren. Bei erneutem 401 Geyser-Logs und Upstream-NetherNet-LAN-Unterstützung prüfen. 
-
-## Ausserhalb des Heimnetzes (v0.2.2)
-
-Die Android-Bridge und die Xbox muessen im **selben lokalen WLAN** sein. Der Minecraft-Server darf an einem anderen Standort stehen, jedoch reicht die Weiterleitung von UDP/TCP 19132 allein nicht zwingend: NetherNet verwendet WebRTC mit ICE und benoetigt einen tatsaechlich erreichbaren Medienpfad (ggf. TURN/Relay oder korrekt erreichbare ICE-Kandidaten). Der HTTP-Endpunkt `/v1/join` ist nur Signaling, kein Medienrelay. HTTP 401 muss unabhaengig davon untersucht werden; der LAN-Fix aus GeyserMC PR #6896 ist kein belegter Fix fuer diesen HTTP-Proxy-Weg. v0.2.2 verbessert die Diagnose, bietet aber **noch keine funktionsfaehige Remote-Relay-Integration**. Der Live-Server wird nicht veraendert.
