@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import sys
+from unittest.mock import patch
 
 from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription
 
@@ -45,4 +46,5 @@ async def run():
         await server.close()
 
 
-asyncio.run(run())
+with patch('aioice.ice.get_host_addresses', return_value=['127.0.0.1']):
+    asyncio.run(run())
