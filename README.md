@@ -1,24 +1,19 @@
-# checker00007 Bedrock Bridge
+# checker00007 Bedrock Bridge v0.4.0
 
-Werbefreie Android-App für den Beitritt zu Minecraft Java über Geyser und Floodgate auf der Xbox Series. Serverprofile bleiben lokal auf dem Smartphone. Es gibt keine Konten, Werbung, Tracker oder Abos.
+Werbefreie Android-Bridge für einen Bedrock-Client im selben WLAN. Im NetherNet-Modus bietet das Smartphone für jeden angenommenen Join einen lokalen ICE-Kandidaten an. Es leitet UDP-Pakete zwischen der Konsole und der im Profil eingestellten Adresse und Portnummer weiter. ICE, DTLS und SCTP laufen zwischen Minecraft und Geyser. Die Bridge benötigt weder Xbox-Zugangsdaten noch einen eigenen DTLS-Schlüssel.
 
-**v0.2.1 ist eine Diagnose-Testversion, kein bestätigter Xbox-Fix.** Die automatisierten Tests simulieren LAN-Discovery, den NetherNet-Signaling-Austausch und die RakNet-UDP-Weiterleitung. Ein Beitritt mit einer echten Xbox steht aus.
+## Installation und Beitritt
 
-## APK installieren und auf der Xbox testen
+1. Installiere die signierte Test-APK aus dem v0.4.0-Release. Der Workflow verwendet Android-Debug-Signierung. Ein Update über eine bestehende APK setzt denselben Signaturschlüssel voraus. Vor einer Deinstallation die Serverprofile separat notieren.
+2. Smartphone und Xbox mit demselben lokalen Netz verbinden. Im vorhandenen Profil NetherNet wählen und den extern weitergeleiteten UDP-Port als Serverport eintragen. Das HTTP- oder HTTPS-Signaling muss zu Geysers vorhandener Konfiguration passen.
+3. **LAN starten** antippen und die Welt auf der Xbox öffnen. Die Diagnose meldet die erste Weiterleitung von der Konsole und die erste Antwort vom Server getrennt. Beide Meldungen belegen UDP-Verkehr. Ein erfolgreicher Login und eine spielbare Welt erfordern einen eigenen Spieltest.
+4. Nach einem Serverneustart die Welt erneut aus der LAN-Liste öffnen. Jede Anfrage bekommt einen neuen Relay. Nach 60 Sekunden ohne Verkehr schließt er seine Sockets. Ein WLAN-Wechsel beendet die Sitzungen auf dem alten Netz. Bei einem vom System beendeten Dienst fordert die App eine erneute Zustellung des Startauftrags an.
 
-1. Lade die [Android-APK v0.2.1](https://github.com/checker00007/checker00007-Bedrock-Bridge/releases/download/v0.2.1/checker00007-Bedrock-Bridge-v0.2.1-debug.apk) direkt herunter und öffne sie auf Android 8 oder neuer. Der Download erfordert kein GitHub-Konto. Weitere Versionen findest du unter [GitHub Releases](https://github.com/checker00007/checker00007-Bedrock-Bridge/releases). Falls Android die Installation wegen einer anders signierten älteren Debug-APK ablehnt, geht beim Deinstallieren der alten App auch deren lokales Profil verloren.
-2. Verbinde Smartphone und Xbox mit demselben IPv4-LAN. Die Xbox kann per Ethernet am selben Router hängen. Ein Gastnetz mit Client-Isolation kann die LAN-Erkennung blockieren.
-3. Wähle **Server hinzufügen** und speichere den Geyser-Host und Bedrock-Port, meistens 19132. Wähle für Bedrock 26.60 oder neuer **NetherNet**. Die LAN-Vorgabe ist 26.60 / Protokoll 2225. Die Anzeigeparameter lassen sich im Profil ändern.
-4. Tippe **Diagnose**. **HTTPS** nutzt den angegebenen Port. **HTTPS 443** nutzt Port 443. Wähle **HTTP** nur, wenn dein Endpunkt bereits für unverschlüsseltes Signaling vorgesehen ist. Das Prüfziel ist `GET /v1/join`. Ein erfolgreicher Abruf prüft die HTTP-Strecke vom Smartphone. Der eigentliche Medienpfad und der Login werden erst beim Beitritt geprüft.
-5. Tippe **LAN starten**. Öffne auf der Xbox Minecraft und suche unter **Spielen → LAN-Spiele** bzw. im Freunde-/Weltenbereich nach dem Namen deines Profils. Prüfe, ob der Eintrag erscheint, ob der Beitritt gelingt und ob du dich in der Welt bewegen kannst.
-6. Wenn der Test scheitert, kopiere das Protokoll aus der App und notiere Minecraft-Version, Xbox-Fehlermeldung und ob die Welt sichtbar war. Bei `NetherNet-LAN-Suche beantwortet` hat die App eine Anfrage gesehen. Bei `SDP-Antwort gesendet` hat sie die Signaling-Antwort zugestellt, ohne die Spielverbindung zu messen.
+Eine HTTP-401-Antwort entsteht vor der Zuweisung eines Relay. Die App kann eine von Geyser abgelehnte Xbox-Identität nicht neu signieren. Spielerauthentifizierung und Floodgate bleiben beim bestehenden Server. Eine laufende Spielwelt kann nach einem Serverneustart einen neuen Beitritt erfordern.
 
-## Verbindungstechnik und Grenzen
+## Verifikation
 
-- **NetherNet (experimentell):** Das Smartphone beantwortet Discovery auf UDP 7551 und übersetzt das LAN-Angebot in `POST /v1/join/{clientNetworkId}`. Es reicht die SDP-Antwort an die Konsole durch. Die App terminiert kein WebRTC und verändert weder Identitätsnachweise noch DTLS-Fingerprints. Die Xbox muss die angebotenen ICE-Kandidaten des Zielservers erreichen. Je nach Geyser-Build kann die Xbox-Anmeldung mit einem LAN-Angebot und HTTP-Signaling scheitern. Die App implementiert keinen ICE-Relay, kein Login-Workaround und keine Protokollübersetzung zwischen Client-Versionen. Die optionale öffentliche Nonce darf nur vom tatsächlichen Zielserver stammen.
-- **RakNet (ältere Clients):** Die App übernimmt die Protokoll- und Versionsdaten aus dem Geyser-Pong und kündigt das Profil auf UDP 19132 an. Sie leitet eine gleichzeitige Client-Sitzung an den RakNet-Endpunkt weiter. Android muss während der Sitzung als Bridge erreichbar bleiben. Bedrock 26.60 und neuere Xbox-Clients benötigen NetherNet.
-- **Unterwegs:** Smartphone und Xbox können gemeinsam in einem fremden LAN sein und einen entfernten Geyser-Server erreichen. Liegen Smartphone und Xbox in unterschiedlichen LANs, fehlt der Xbox das lokale Discovery-Signal. Ein zukünftiger Ansatz wäre ein Agent im Xbox-LAN mit Fernsteuerung vom Smartphone. Diese Version enthält keinen Agenten.
-- Die App arbeitet ohne Änderungen an DNS, Xbox-Freundesliste, Geyser, Floodgate, Proxmox oder Docker. Ein vorhandener RakNet-Endpunkt allein reicht für den experimentellen NetherNet-Pfad nicht.
+Die JVM-Tests verwenden unter anderem echte UDP-Sockets auf Loopback. Sie prüfen fünf aufeinanderfolgende Sitzungen mit bidirektionalem Datentransport, unverändertem Fingerprint und geschlossenen Relay-Sockets. Es sind weder echte Xbox-Beitritte noch ein Nachweis für eine bestimmte Geyser- oder Floodgate-Version. Der Workflow baut die APK und prüft ihre Signatur mit apksigner.
 
 ## Quellcode, Referenzen und Lizenzen
 
@@ -41,9 +36,9 @@ gradle :app:testDebugUnitTest :app:assembleDebug
 
 Der Workflow prüft die APK-Signatur vor dem Upload. Der Build liegt lokal unter `app/build/outputs/apk/debug/app-debug.apk`.
 
-## Hinweis zu HTTP 401 auf Xbox (v0.2.1)
+## Hinweis zu HTTP 401 auf Xbox (v0.4.0)
 
-Die LAN-Erkennung kann funktionieren, obwohl der HTTP-Signaling-Server `POST /v1/join/{id}` mit 401 ablehnt. Dies ist nicht automatisch ein falsches Passwort: Der Xbox-LAN-Pfad kann eine andere Identitätsbindung benötigen als der direkte HTTP-Beitritt. v0.2.1 meldet diesen Unterschied deutlicher, statt eine Xbox-Verbindung zu behaupten. Die Standardeinstellung neuer Profile ist HTTP für Geysers eingebautes Signaling (ohne bereits eingerichteten HTTPS-Reverse-Proxy). Bestehende Profile bleiben unverändert. Keine Authentifizierung umgehen oder Geysers Xbox-Loginprüfung deaktivieren. Bei erneutem 401 Geyser-Logs und Upstream-NetherNet-LAN-Unterstützung prüfen. 
+Die LAN-Erkennung kann funktionieren, obwohl der HTTP-Signaling-Server `POST /v1/join/{id}` mit 401 ablehnt. Dies ist nicht automatisch ein falsches Passwort: Der Xbox-LAN-Pfad kann eine andere Identitätsbindung benötigen als der direkte HTTP-Beitritt. v0.4.0 meldet diesen Unterschied deutlicher, statt eine Xbox-Verbindung zu behaupten. Die Standardeinstellung neuer Profile ist HTTP für Geysers eingebautes Signaling (ohne bereits eingerichteten HTTPS-Reverse-Proxy). Bestehende Profile bleiben unverändert. Keine Authentifizierung umgehen oder Geysers Xbox-Loginprüfung deaktivieren. Bei erneutem 401 Geyser-Logs und Upstream-NetherNet-LAN-Unterstützung prüfen. 
 
 ## Ausserhalb des Heimnetzes (v0.2.2)
 
