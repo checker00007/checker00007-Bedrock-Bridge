@@ -42,12 +42,6 @@ jobs:
           for attempt in 2 3; do
             gradle :app:testDebugUnitTest --rerun --no-daemon
           done
-      - name: Check configured public signaling endpoint (development validation)
-        if: github.ref == 'refs/heads/develop/0.4.0'
-        run: |
-          for scheme in http https; do
-            curl --noproxy '*' --silent --show-error --max-time 8 --connect-timeout 4 --output /dev/null --write-out "$scheme status=%{http_code} connected=%{time_connect}s\n" "$scheme://172.160.83.28:19132/v1/join" || echo "Probe exit code $?"
-          done
       - name: Report test failures
         if: failure()
         run: |
@@ -110,5 +104,17 @@ jobs:
             gh release create "$tag" "$asset" \
               --target "$GITHUB_SHA" \
               --title "Bedrock Bridge $tag · Android-Testversion" \
-              --notes "Signierte Debug-APK für Android 8 oder neuer. NetherNet ist experimentell. Die Anleitung für den ersten Xbox-Test steht im README."
+              --notes "Signierte Debug-APK für Android 8 oder neuer. NetherNet ist experimentell. Verschlüsselte Spieldaten laufen über den Android-UDP-Relay. Automatisierte WebRTC- und Wiederbeitrittstests, kein bestätigter Xbox-/Floodgate-Login. Profilübernahme bei Signaturwechsel siehe README."
           fi
+
+      - name: Verify published download matches the built APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          asset="checker00007-Bedrock-Bridge-v$VERSION-debug.apk"
+          mkdir verification
+          gh release download "v$VERSION" --pattern "$asset" --dir verification
+          cmp app-debug.apk "verification/$asset"
+          sha256sum "verification/$asset"
