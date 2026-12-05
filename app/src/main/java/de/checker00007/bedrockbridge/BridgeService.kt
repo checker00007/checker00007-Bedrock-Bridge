@@ -206,7 +206,7 @@ class BridgeService : Service() {
                 lan.bind(InetSocketAddress("0.0.0.0", port))
                 val allowed: (InetSocketAddress) -> Boolean = network::permits
                 if (profile.mode == Mode.NETHER) {
-                    NetherBridge(lan, profile, signaling, allowed, BridgeLog::add).run()
+                    NetherBridge(lan, profile, signaling, allowed, BridgeLog::add, network.local.address).run()
                 } else {
                     val target = InetSocketAddress(profile.host, profile.port)
                     if (target.isUnresolved) throw java.net.UnknownHostException()
