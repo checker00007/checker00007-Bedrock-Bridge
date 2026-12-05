@@ -131,7 +131,10 @@ class TransportTest {
                         restarted.start(loopback, port)
                         active = restarted
                         restarted.enqueue(MockResponse().setBody(answer))
-                        assertTrue(join(2).contains("a=candidate:bridge"))
+                        val response = join(2)
+                        assertTrue(response.contains("a=candidate:bridge"))
+                        assertEquals(response, join(2))
+                        assertEquals(1, restarted.requestCount)
                         val posted = requireNotNull(restarted.takeRequest(1, TimeUnit.SECONDS)).body.readUtf8()
                         assertTrue(posted.contains("a=candidate:bridge"))
                         assertFalse(posted.contains("a=$candidate"))
