@@ -33,11 +33,18 @@ async def run():
     try:
         await client.setLocalDescription(await client.createOffer())
         # Suppress the direct route so success requires the advertised relay.
-        offer = "\r\n".join(line for line in client.localDescription.sdp.split("\r\n")
-                            if not line.startswith("a=candidate:"))
+        def indirect(line):
+            if line.startswith("a=candidate:"):
+                fields = line.split()
+                fields[4:6] = ["127.0.0.1", "9"]
+                return " ".join(fields)
+            return line
+        offer = "\r\n".join(indirect(line) for line in client.localDescription.sdp.splitlines()) + "\r\n"
         await server.setRemoteDescription(RTCSessionDescription(offer, "offer"))
         await server.setLocalDescription(await server.createAnswer())
-        print(base64.b64encode(server.localDescription.sdp.encode()).decode(), flush=True)
+        answer_sdp = server.localDescription.sdp
+        assert "a=candidate:" in answer_sdp, "Server gathered no host candidate"
+        print(base64.b64encode(answer_sdp.encode()).decode(), flush=True)
         answer = base64.b64decode(await asyncio.to_thread(sys.stdin.readline)).decode()
         await client.setRemoteDescription(RTCSessionDescription(answer, "answer"))
         assert await asyncio.wait_for(result, 12) == payload
